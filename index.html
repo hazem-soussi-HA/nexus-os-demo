@@ -54,12 +54,24 @@
       <button class="start-btn" id="start-btn" type="button" aria-label="Start">◈</button>
       <div class="taskbar-apps" id="taskbar-apps"></div>
       <div class="tray">
+        <button class="tray-btn" id="notif-btn" type="button" aria-label="Notifications">🔔</button>
         <span class="tray-pill">DEMO</span>
         <span id="tray-status">● LOCAL</span>
-        <span id="tray-clock"></span>
+        <button class="tray-btn clock-btn" id="tray-clock" type="button" aria-label="Clock"></button>
       </div>
     </div>
 
+    <div class="panel hidden" id="notif-panel">
+      <div class="panel-head"><span>Notifications</span><button class="btn-sm" id="notif-clear" type="button">Clear</button></div>
+      <div class="panel-body" id="notif-list"><div class="muted" style="font-size:.8rem">No notifications yet.</div></div>
+    </div>
+
+    <div class="panel hidden" id="calendar-panel">
+      <div class="panel-head"><span id="cal-title">Calendar</span></div>
+      <div class="panel-body" id="cal-body"></div>
+    </div>
+
+    <div class="ctx-menu hidden" id="ctx-menu"></div>
     <div class="toast-wrap" id="toast-wrap"></div>
   </div>
 

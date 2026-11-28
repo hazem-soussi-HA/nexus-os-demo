@@ -189,3 +189,65 @@ button { cursor: pointer; }
   .win { min-width: 0; width: calc(100vw - 16px) !important; left: 8px !important; top: 8px !important; height: calc(100% - 16px) !important; }
   .tray-pill, #tray-status { display: none; }
 }
+
+/* Tray/panels */
+.tray-btn { color: var(--muted); padding: .2rem .35rem; border-radius: 6px; font-size: .78rem; }
+.tray-btn:hover { background: rgba(255,255,255,0.06); color: var(--text); }
+.clock-btn { font-family: 'JetBrains Mono', monospace; font-size: .72rem; }
+.panel {
+  position: absolute; right: 12px; bottom: 62px; width: min(340px, calc(100vw - 24px));
+  background: var(--panel2); border: 1px solid var(--line); border-radius: 14px;
+  box-shadow: var(--shadow); backdrop-filter: blur(20px); z-index: 25; overflow: hidden;
+}
+.panel-head { display: flex; justify-content: space-between; align-items: center; padding: .8rem 1rem; border-bottom: 1px solid var(--line); font-size: .85rem; font-weight: 600; }
+.panel-body { padding: .75rem; max-height: 320px; overflow: auto; }
+.notif-item { padding: .6rem .65rem; border-radius: 8px; background: rgba(255,255,255,0.03); margin-bottom: .4rem; font-size: .8rem; }
+.notif-item .t { color: var(--muted); font-size: .7rem; margin-top: .2rem; }
+.cal-grid { display: grid; grid-template-columns: repeat(7,1fr); gap: 4px; text-align: center; font-size: .75rem; }
+.cal-grid .hd { color: var(--muted); font-size: .68rem; padding: .25rem 0; }
+.cal-grid .d { padding: .35rem 0; border-radius: 6px; }
+.cal-grid .d.today { background: rgba(110,231,200,0.18); color: var(--accent); font-weight: 700; }
+.cal-grid .d.muted { color: rgba(159,176,199,0.35); }
+
+/* Context menu */
+.ctx-menu {
+  position: fixed; min-width: 200px; background: rgba(20,30,44,0.96); border: 1px solid var(--line);
+  border-radius: 12px; box-shadow: var(--shadow); backdrop-filter: blur(16px); padding: .4rem; z-index: 100;
+}
+.ctx-item { display: flex; width: 100%; padding: .55rem .7rem; border-radius: 8px; font-size: .82rem; text-align: left; color: var(--text); }
+.ctx-item:hover { background: rgba(255,255,255,0.07); }
+.ctx-sep { height: 1px; background: var(--line); margin: .3rem 0; }
+
+/* Calculator */
+.calc { display: grid; grid-template-columns: repeat(4,1fr); gap: .5rem; }
+.calc-display { grid-column: span 4; padding: .8rem; background: rgba(0,0,0,0.25); border-radius: 10px; font-family: 'JetBrains Mono', monospace; font-size: 1.4rem; text-align: right; overflow: hidden; }
+.calc button { padding: .8rem; border-radius: 10px; background: rgba(255,255,255,0.05); font-size: 1rem; }
+.calc button:hover { background: rgba(255,255,255,0.1); }
+.calc .op { color: var(--accent); }
+.calc .eq { background: rgba(110,231,200,0.18); color: var(--accent); }
+
+/* Assistant */
+.chat { display: flex; flex-direction: column; height: 100%; gap: .75rem; }
+.chat-log { flex: 1; overflow: auto; display: flex; flex-direction: column; gap: .5rem; }
+.msg { padding: .65rem .8rem; border-radius: 12px; font-size: .84rem; line-height: 1.55; max-width: 92%; }
+.msg.user { align-self: flex-end; background: rgba(110,231,200,0.12); }
+.msg.ai { align-self: flex-start; background: rgba(255,255,255,0.05); }
+.chat-row { display: flex; gap: .5rem; }
+.chat-row .input { flex: 1; }
+
+/* Task manager */
+.tm-row { display: grid; grid-template-columns: 1fr 80px 80px; gap: .5rem; padding: .5rem .6rem; border-radius: 8px; font-size: .8rem; }
+.tm-row:hover { background: rgba(255,255,255,0.04); }
+.tm-head { color: var(--muted); font-size: .72rem; font-family: 'JetBrains Mono', monospace; }
+
+/* Browser mock */
+.browser-bar { display: flex; gap: .5rem; margin-bottom: .75rem; }
+.browser-bar .input { flex: 1; }
+.browser-view { background: rgba(0,0,0,0.2); border: 1px solid var(--line); border-radius: 10px; padding: 1rem; min-height: 280px; }
+
+/* Game */
+.game-box { display: flex; flex-direction: column; gap: .75rem; align-items: center; }
+.game-grid { display: grid; grid-template-columns: repeat(4,70px); gap: .5rem; }
+.game-tile { width: 70px; height: 70px; border-radius: 12px; background: rgba(255,255,255,0.05); border: 1px solid var(--line); font-size: 1.5rem; }
+.game-tile.on { background: rgba(110,231,200,0.15); color: var(--accent); }
+@media (max-width: 700px) { .game-grid { grid-template-columns: repeat(4,56px); } .game-tile { width:56px; height:56px; } }

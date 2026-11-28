@@ -14,6 +14,53 @@
   }
   function uid() { return 'w' + Math.random().toString(36).slice(2,9); }
 
+  // ---------- Notifications ----------
+  const notifications = [];
+  const notifBtn = $('notif-btn'), notifPanel = $('notif-panel'), notifList = $('notif-list'), notifClear = $('notif-clear');
+  function pushNotif(msg) {
+    notifications.unshift({ msg, t: new Date().toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'}) });
+    if (notifications.length > 30) notifications.pop();
+    renderNotifs();
+    toast(msg);
+  }
+  function renderNotifs() {
+    if (!notifList) return;
+    notifList.innerHTML = notifications.length ? notifications.map(n => `<div class="notif-item"><div>${esc(n.msg)}</div><div class="t">${esc(n.t)}</div></div>`).join('') : '<div class="muted" style="font-size:.8rem">No notifications yet.</div>';
+  }
+  notifBtn?.addEventListener('click', (e) => { e.stopPropagation(); notifPanel.classList.toggle('hidden'); $('calendar-panel').classList.add('hidden'); renderNotifs(); });
+  notifClear?.addEventListener('click', () => { notifications.length = 0; renderNotifs(); });
+
+  // ---------- Calendar ----------
+  const calPanel = $('calendar-panel'), calBody = $('cal-body'), calTitle = $('cal-title');
+  function renderCalendar() {
+    const d = new Date(); const y=d.getFullYear(), m=d.getMonth(), today=d.getDate();
+    const first = new Date(y,m,1).getDay(); const days = new Date(y,m+1,0).getDate();
+    const prev = new Date(y,m,0).getDate();
+    calTitle.textContent = d.toLocaleDateString([], {month:'long', year:'numeric'});
+    const heads = ['Su','Mo','Tu','We','Th','Fr','Sa'].map(h=>`<div class="hd">${h}</div>`).join('');
+    let cells = '';
+    for (let i=0;i<first;i++) cells += `<div class="d muted">${prev-first+1+i}</div>`;
+    for (let i=1;i<=days;i++) cells += `<div class="d ${i===today?'today':''}">${i}</div>`;
+    const total = first + days; const rem = (7 - total%7)%7;
+    for (let i=1;i<=rem;i++) cells += `<div class="d muted">${i}</div>`;
+    calBody.innerHTML = `<div style="font-size:.85rem;margin-bottom:.6rem;color:var(--muted)">${esc(d.toLocaleDateString([], {weekday:'long', month:'long', day:'numeric', year:'numeric'}))}</div><div class="cal-grid">${heads}${cells}</div>`;
+  }
+  trayClock?.addEventListener('click', (e) => { e.stopPropagation(); renderCalendar(); calPanel.classList.toggle('hidden'); notifPanel.classList.add('hidden'); });
+
+  // ---------- Context menu ----------
+  const ctxMenu = $('ctx-menu');
+  function showCtx(x,y,items) {
+    ctxMenu.innerHTML = items.map(it => it.sep ? '<div class="ctx-sep"></div>' : `<button class="ctx-item" data-act="${esc(it.act||'')}">${esc(it.label)}</button>`).join('');
+    ctxMenu.classList.remove('hidden');
+    const r = ctxMenu.getBoundingClientRect();
+    ctxMenu.style.left = Math.min(x, window.innerWidth - 220) + 'px';
+    ctxMenu.style.top = Math.min(y, window.innerHeight - 280) + 'px';
+    ctxMenu.querySelectorAll('.ctx-item').forEach(btn => btn.addEventListener('click', () => { hideCtx(); const act=btn.dataset.act; const item=items.find(i=>i.act===act); item?.fn?.(); }));
+  }
+  function hideCtx() { ctxMenu.classList.add('hidden'); }
+  document.addEventListener('click', hideCtx);
+  window.addEventListener('resize', hideCtx);
+
   // ---------- Boot ----------
   const bootLines = [
     ['POST', 'Nexus BIOS 0.1 ... ok'],
@@ -25,7 +72,7 @@
     ['AUTH', 'local session service ... ok'],
     ['SRV ', 'workspace state ... ok'],
     ['SRV ', 'notifications bus ... ok'],
-    ['SRV ', 'app registry ... 7 apps'],
+    ['SRV ', 'app registry ... 13 apps'],
     ['DONE', 'desktop ready']
   ];
   let bootDone = false;
@@ -82,12 +129,122 @@
   }
   window.addEventListener('resize', resizeWallpaper);
 
+  // ---------- Extra Apps ----------
+  function renderCalculator(body) {
+    body.innerHTML = `<div class="calc"><div class="calc-display" id="cdisp">0</div>
+      ${['C','(',')','/','7','8','9','*','4','5','6','-','1','2','3','+','0','.','⌫','='].map(k=>`<button class="${'/ * - +'.includes(' '+k)?'op':''} ${k==='='?'eq':''}" data-k="${k}">${k}</button>`).join('')}
+    </div>`;
+    const disp = body.querySelector('#cdisp');
+    let cur = '0';
+    const upd = () => disp.textContent = cur;
+    body.querySelectorAll('button').forEach(b => b.addEventListener('click', () => {
+      const k = b.dataset.k;
+      if (k==='C') cur='0';
+      else if (k==='⌫') cur = cur.length>1 ? cur.slice(0,-1) : '0';
+      else if (k==='=') {
+        try { if (!/^[0-9+\-*/().\s]+$/.test(cur)) throw 0; const v = Function('"use strict";return ('+cur+')')(); cur = Number.isFinite(v)? String(+v.toFixed(10)) : 'Error'; }
+        catch { cur='Error'; }
+      } else cur = cur==='0' && /[0-9.]/.test(k) ? k : cur==='Error' ? k : cur+k;
+      upd();
+    }));
+  }
+
+  function renderGame(body) {
+    const symbols = ['◈','✦','⬡','◉','▣','✎','⚙','☀'];
+    let cards = [...symbols,...symbols].sort(()=>Math.random()-0.5).map((s,i)=>({s,i,open:false,done:false}));
+    let first=null, lock=false, moves=0, found=0;
+    body.innerHTML = `<div class="game-box"><div class="muted" style="font-size:.82rem">Memory Match — find all pairs. Calm focus game.</div><div class="kv" id="gstat">Moves: 0 · Found: 0/8</div><div class="game-grid" id="ggrid"></div><button class="btn-sm" id="greset">New Game</button></div>`;
+    const grid = body.querySelector('#ggrid'); const stat = body.querySelector('#gstat');
+    function draw() {
+      stat.textContent = `Moves: ${moves} · Found: ${found}/8`;
+      grid.innerHTML = cards.map((c,i)=>`<button class="game-tile ${c.open||c.done?'on':''}" data-i="${i}">${c.open||c.done?c.s:''}</button>`).join('');
+      grid.querySelectorAll('.game-tile').forEach(b=>b.addEventListener('click',()=>pick(+b.dataset.i)));
+    }
+    function pick(i){
+      const c=cards[i]; if(lock||c.open||c.done) return;
+      c.open=true; draw();
+      if(first===null){ first=i; return; }
+      moves++;
+      if(cards[first].s===c.s){ cards[first].done=c.done=true; found++; first=null; draw(); if(found===8) pushNotif('Memory Match complete! Great focus.'); }
+      else { lock=true; setTimeout(()=>{ cards[first].open=false; c.open=false; first=null; lock=false; draw(); }, 650); }
+    }
+    body.querySelector('#greset').addEventListener('click', ()=>renderGame(body));
+    draw();
+  }
+
+  function renderAssistant(body) {
+    body.innerHTML = `<div class="chat"><div class="muted" style="font-size:.78rem">Nexus Intelligence — local demo assistant (safe, offline, knowledge-based).</div><div class="chat-log" id="chat-log"></div><div class="chat-row"><input class="input" id="chat-in" placeholder="Ask about Nexus OS..." autocomplete="off"><button class="btn-sm" id="chat-send">Send</button></div></div>`;
+    const log = body.querySelector('#chat-log'); const inp = body.querySelector('#chat-in');
+    function add(text, cls){ const d=document.createElement('div'); d.className='msg '+cls; d.textContent=text; log.appendChild(d); log.scrollTop=log.scrollHeight; }
+    add('Hello! I am Nexus Intelligence (demo). Ask me about Nexus OS architecture, shell, core, kernel, security, roadmap, or services.', 'ai');
+    const KB = [
+      {k:['shell','desktop','window','compositor'], a:'Nexus Shell is the graphical plane: compositor, window manager, app registry, start menu, taskbar, notifications, settings, file manager, terminal. It can run in browser today and natively on the kernel later.'},
+      {k:['core','api','backend','service','gateway'], a:'Nexus Core is the backend services plane: one gateway (/api + /ws), auth/sessions, workspace state, files, PTY, media, audio, games, assistant, notifications. It owns state and authority.'},
+      {k:['kernel','nyx','boot','memory','scheduler','syscall'], a:'Nyx Kernel is the hard kernel plane: boot, GDT/IDT/TSS, PMM/VMM, processes, scheduler, syscalls, VFS, IPC, drivers, networking, security. It grows behind a stable Bridge API.'},
+      {k:['security','capability','safe','trust'], a:'Nexus OS follows capabilities over trust: apps receive only declared capabilities. Shell↔Core uses token/origin checks; Core↔Bridge uses peer credentials and audit; kernel enforces W^X, process isolation, and syscall filtering in the real design.'},
+      {k:['roadmap','phase','plan'], a:'Roadmap: Phase 1 Shell becomes client, Phase 2 Core foundation, Phase 3 Kernel foundations, Phase 4 Service expansion, Phase 5 Product and monetization. This demo represents the vision safely.'},
+      {k:['service','studio','media','terminal','game','assistant'], a:'Planned services include Nexus Studio, Nexus Media, Nexus Terminal, Nexus Games, and Nexus Assistant — all built on the same OS contract with health, events, and capability sets.'},
+      {k:['hello','hi','hey'], a:'Hello! I can explain Nexus OS vision, architecture, security model, roadmap, or services.'},
+    ];
+    function answer(q){
+      const s=q.toLowerCase();
+      let best=null,score=0;
+      for(const item of KB){ let sc=0; for(const kw of item.k) if(s.includes(kw)) sc++; if(sc>score){score=sc;best=item;} }
+      return score>0 ? best.a : 'I can answer Nexus OS demo questions about shell, core, kernel, security, roadmap, or services. This is a safe local knowledge demo.';
+    }
+    function send(){
+      const q=inp.value.trim(); if(!q) return; inp.value=''; add(q,'user');
+      setTimeout(()=>add(answer(q),'ai'), 250);
+    }
+    body.querySelector('#chat-send').addEventListener('click', send);
+    inp.addEventListener('keydown', e=>{ if(e.key==='Enter') send(); });
+  }
+
+  function renderTaskManager(body) {
+    function rows(){
+      const list = [...wins.values()].map(w=>({name:w.app.name, state:w.min?'minimized':'running', mem: (20+Math.floor(Math.random()*60))+' MB'}));
+      if(!list.length) return '<div class="muted" style="padding:.5rem">No apps running.</div>';
+      return `<div class="tm-row tm-head"><span>App</span><span>State</span><span>Memory</span></div>` + list.map(r=>`<div class="tm-row"><span>${esc(r.name)}</span><span class="kv">${esc(r.state)}</span><span class="kv">${r.mem}</span></div>`).join('');
+    }
+    body.innerHTML = `<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:.75rem"><div class="h1" style="margin:0;font-size:1.1rem">Task Manager</div><button class="btn-sm" id="tm-ref">Refresh</button></div><div id="tm-body">${rows()}</div><p class="muted" style="font-size:.75rem;margin-top:.75rem">Demo process view. Real Nexus OS would show Core/Kernel process data.</p>`;
+    body.querySelector('#tm-ref').addEventListener('click', ()=>{ body.querySelector('#tm-body').innerHTML=rows(); });
+  }
+
+  function renderBrowser(body) {
+    body.innerHTML = `<div class="browser-bar"><input class="input" id="br-url" value="nexus://home" aria-label="Address"><button class="btn-sm" id="br-go">Go</button></div><div class="browser-view" id="br-view"></div><p class="muted" style="font-size:.75rem;margin-top:.6rem">Safe demo browser. Only internal nexus:// pages are rendered.</p>`;
+    const view=body.querySelector('#br-view'); const url=body.querySelector('#br-url');
+    const pages={
+      'nexus://home': `<h3 style="margin-bottom:.5rem">Nexus Home</h3><p class="p">Welcome to the Nexus OS safe demo browser.</p><div class="list"><div class="list-item"><span>nexus://architecture</span><span class="kv">open</span></div><div class="list-item"><span>nexus://services</span><span class="kv">open</span></div><div class="list-item"><span>nexus://security</span><span class="kv">open</span></div></div>`,
+      'nexus://architecture': `<h3>Architecture</h3><p class="p">Shell → Core → Kernel, connected by /api, /ws, and nxcall bridge.</p>`,
+      'nexus://services': `<h3>Services</h3><p class="p">Studio, Media, Terminal, Games, Assistant — all capability-scoped.</p>`,
+      'nexus://security': `<h3>Security</h3><p class="p">Capabilities over trust. No simulated security in real product. Audit, isolation, least privilege.</p>`,
+    };
+    function go(){ const u=url.value.trim().toLowerCase(); view.innerHTML = pages[u] || `<p class="muted">Blocked or unknown page in safe demo. Try nexus://home</p>`; }
+    body.querySelector('#br-go').addEventListener('click', go);
+    url.addEventListener('keydown', e=>{ if(e.key==='Enter') go(); });
+    go();
+  }
+
+  function renderMedia(body) {
+    body.innerHTML = `<div class="h1">Media</div><p class="p">Demo media center. In Nexus OS, this connects to Core catalog/stream services with signed URLs and resume.</p>
+      <div class="grid2">
+        <div class="card"><h4>Now Playing</h4><p>Ambient Focus — demo track</p><div style="margin-top:.6rem;height:6px;background:rgba(255,255,255,0.08);border-radius:999px"><div style="width:35%;height:100%;background:linear-gradient(90deg,var(--accent),var(--accent2));border-radius:999px"></div></div></div>
+        <div class="card"><h4>Library</h4><p>Cloud DVD · Audio presets · Podcasts · Recordings</p></div>
+      </div><p class="muted" style="font-size:.75rem;margin-top:.75rem">Safe demo: no external streams loaded.</p>`;
+  }
+
   // ---------- App Registry ----------
   const APPS = [
     { id:'about', name:'About Nexus', icon:'◈', desc:'Vision & architecture', w:720, h:520, render: renderAbout },
+    { id:'intelligence', name:'Nexus Intelligence', icon:'✦', desc:'Local knowledge assistant', w:620, h:520, render: renderAssistant },
     { id:'terminal', name:'Terminal', icon:'▣', desc:'Safe simulated shell', w:720, h:460, render: renderTerminal },
     { id:'files', name:'Files', icon:'▤', desc:'Simulated VFS browser', w:680, h:460, render: renderFiles },
     { id:'notes', name:'Notes', icon:'✎', desc:'Local notes', w:560, h:420, render: renderNotes },
+    { id:'calculator', name:'Calculator', icon:'=', desc:'Quick calculations', w:360, h:480, render: renderCalculator },
+    { id:'browser', name:'Browser', icon:'◎', desc:'Safe nexus:// browser', w:760, h:520, render: renderBrowser },
+    { id:'media', name:'Media', icon:'♫', desc:'Demo media center', w:680, h:460, render: renderMedia },
+    { id:'game', name:'Memory Match', icon:'▦', desc:'Calm focus game', w:460, h:520, render: renderGame },
+    { id:'tasks', name:'Task Manager', icon:'☰', desc:'Running apps', w:560, h:420, render: renderTaskManager },
     { id:'settings', name:'Settings', icon:'⚙', desc:'System preferences', w:560, h:440, render: renderSettings },
     { id:'architecture', name:'Architecture', icon:'⬡', desc:'Shell · Core · Kernel', w:760, h:520, render: renderArch },
     { id:'services', name:'Services', icon:'◉', desc:'Planned service map', w:720, h:500, render: renderServices },
@@ -330,12 +487,44 @@
   // ---------- Desktop init ----------
   function initDesktop() {
     resizeWallpaper(); requestAnimationFrame(drawWallpaper);
+
     // icons
-    iconsEl.innerHTML = APPS.map(a => `<button class="desk-icon" data-app="${a.id}"><span class="ico">${a.icon}</span><span class="lbl">${esc(a.name)}</span></button>`).join('');
-    iconsEl.querySelectorAll('.desk-icon').forEach(btn => {
-      btn.addEventListener('dblclick', () => openApp(btn.dataset.app));
-      btn.addEventListener('click', () => { if (window.matchMedia('(max-width:700px)').matches) openApp(btn.dataset.app); });
+    function renderIcons() {
+      iconsEl.innerHTML = APPS.map(a => `<button class="desk-icon" data-app="${a.id}"><span class="ico">${a.icon}</span><span class="lbl">${esc(a.name)}</span></button>`).join('');
+      iconsEl.querySelectorAll('.desk-icon').forEach(btn => {
+        const id = btn.dataset.app;
+        btn.addEventListener('dblclick', () => openApp(id));
+        btn.addEventListener('click', () => { if (window.matchMedia('(max-width:700px)').matches) openApp(id); });
+        btn.addEventListener('contextmenu', (e) => {
+          e.preventDefault(); e.stopPropagation();
+          const app = appById[id];
+          showCtx(e.clientX, e.clientY, [
+            { label: 'Open', act:'open', fn: () => openApp(id) },
+            { label: 'Open in new window (demo)', act:'new', fn: () => { openApp(id); pushNotif(`${app.name} focused`); } },
+            { sep:true },
+            { label: 'App info', act:'info', fn: () => pushNotif(`${app.name}: ${app.desc}`) },
+          ]);
+        });
+      });
+    }
+    renderIcons();
+
+    // desktop context menu
+    desktop.addEventListener('contextmenu', (e) => {
+      if (e.target.closest('.win') || e.target.closest('.taskbar') || e.target.closest('.start-menu') || e.target.closest('.panel') || e.target.closest('.ctx-menu')) return;
+      e.preventDefault();
+      showCtx(e.clientX, e.clientY, [
+        { label: 'Refresh desktop', act:'refresh', fn: () => { renderIcons(); pushNotif('Desktop refreshed'); } },
+        { label: 'Change wallpaper mood', act:'wall', fn: () => { document.body.classList.toggle('perf'); pushNotif(document.body.classList.contains('perf')?'Performance wallpaper mode':'Dynamic wallpaper mode'); } },
+        { sep:true },
+        { label: 'Open Terminal', act:'term', fn: () => openApp('terminal') },
+        { label: 'Open Files', act:'files', fn: () => openApp('files') },
+        { label: 'Open Settings', act:'set', fn: () => openApp('settings') },
+        { sep:true },
+        { label: 'About Nexus OS', act:'about', fn: () => openApp('about') },
+      ]);
     });
+
     // start menu
     function renderStart(filter='') {
       const q = filter.toLowerCase();
@@ -346,16 +535,24 @@
     renderStart();
     startBtn.addEventListener('click', (e) => { e.stopPropagation(); startMenu.classList.toggle('hidden'); startBtn.classList.toggle('active'); startSearch.value=''; renderStart(); startSearch.focus(); });
     startSearch.addEventListener('input', () => renderStart(startSearch.value));
-    document.addEventListener('click', (e) => { if (!startMenu.contains(e.target) && e.target !== startBtn) { startMenu.classList.add('hidden'); startBtn.classList.remove('active'); } });
-    $('lock-btn').addEventListener('click', () => { startMenu.classList.add('hidden'); toast('Screen lock (demo) — session preserved'); });
+    document.addEventListener('click', (e) => {
+      if (!startMenu.contains(e.target) && e.target !== startBtn) { startMenu.classList.add('hidden'); startBtn.classList.remove('active'); }
+      if (!notifPanel.contains(e.target) && e.target !== notifBtn) notifPanel.classList.add('hidden');
+      if (!calPanel.contains(e.target) && e.target !== trayClock) calPanel.classList.add('hidden');
+    });
+    $('lock-btn').addEventListener('click', () => { startMenu.classList.add('hidden'); pushNotif('Screen lock (demo) — session preserved'); });
+
     // clock
     function tick() { const d=new Date(); trayClock.textContent = d.toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'}); }
     tick(); setInterval(tick, 10000);
-    // open default
+
+    // keyboard shortcuts
+    window.addEventListener('keydown', (e) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase()==='k') { e.preventDefault(); startMenu.classList.remove('hidden'); startBtn.classList.add('active'); startSearch.focus(); }
+      if (e.key === 'Escape') { hideCtx(); startMenu.classList.add('hidden'); startBtn.classList.remove('active'); notifPanel.classList.add('hidden'); calPanel.classList.add('hidden'); }
+    });
+
+    pushNotif('Welcome to Nexus OS emulation. Right-click desktop for quick actions.');
     openApp('about');
   }
-
-  // Perf-aware wallpaper: reduce work when perf mode is on
-  const _draw = drawWallpaper;
-  // monkey-patch by wrapping: already scheduled via rAF in run; easiest is check inside. We'll redefine.
 })();
